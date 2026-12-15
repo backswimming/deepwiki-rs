@@ -1,0 +1,58 @@
+# 用途：在 GitHub 的 Windows 机器上编译 deepwiki-rs，产出 exe 供本地下载
+# 放置位置：你 fork 出来的仓库根目录 .github/workflows/build-windows.yml
+# 触发方式：Actions 页面 → 左侧 "Build deepwiki-rs (Windows)" → Run workflow
+
+name: Build deepwiki-rs (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "要构建的 tag / 分支 / commit（建议固定 tag）"
+        required: true
+        default: "1.6.0"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: windows-x64 release
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: 拉取 deepwiki-rs 源码
+        uses: actions/checkout@v4
+        with:
+          repository: sopaco/deepwiki-rs
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+
+      - name: 安装 Rust 工具链（windows-latest 自带 MSVC，无需额外装 VS）
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 缓存 cargo 依赖，缩短重复构建时间
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: deepwiki-rs-${{ inputs.ref }}
+
+      - name: 打印版本信息（便于排查）
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: 编译 release
+        run: cargo build --release
+
+      - name: 冒烟验证（能打印版本号即视为构建成功）
+        run: |
+          .\target\release\deepwiki-rs.exe --version
+
+      - name: 上传 exe 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: deepwiki-rs-windows-x64-${{ inputs.ref }}
+          path: target/release/deepwiki-rs.exe
+          if-no-files-found: error
+          retention-days: 30
